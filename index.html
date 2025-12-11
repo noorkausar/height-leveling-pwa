@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <meta name="theme-color" content="#0A1A3F"/>
+  <title>Height Leveling System</title>
+  <link rel="manifest" href="manifest.json"/>
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png"/>
+  <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png"/>
+  <script>
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register('./service-worker.js').catch(()=>{/*sw fail*/});
+    }
+  </script>
+  <style>
+    :root{--bg:#0A1A3F;--card:#0d254f;--accent:#4bd1ff}
+    html,body{height:100%;margin:0;background:var(--bg);color:#fff;font-family:Arial,Helvetica,sans-serif}
+    header{background:var(--card);color:var(--accent);padding:18px;text-align:center;font-weight:700;font-size:20px;border-bottom:2px solid var(--accent)}
+    nav{display:flex;justify-content:space-around;background:var(--card);padding:10px 0;border-bottom:2px solid var(--accent)}
+    button{background:var(--accent);border:none;padding:8px 12px;border-radius:8px;cursor:pointer;color:var(--bg);font-weight:700}
+    .container{padding:16px;}
+    .section{background:#112d5c;border:1px solid var(--accent);border-radius:12px;padding:14px;margin-bottom:14px;box-shadow:0 0 10px rgba(75,209,255,0.12)}
+    .level-box{background:var(--card);border:1px solid var(--accent);padding:10px;border-radius:10px;color:var(--accent)}
+    .task{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--accent)}
+    #swordTimerBtn{position:fixed;bottom:20px;right:20px;width:65px;height:65px;border-radius:50%;display:flex;align-items:center;justify-content:center;z-index:9999;background:radial-gradient(circle,var(--accent),#0A1A3F);box-shadow:0 0 15px var(--accent);cursor:pointer;animation:pulse 2s infinite}
+    @keyframes pulse{0%{box-shadow:0 0 10px var(--accent)}50%{box-shadow:0 0 25px var(--accent)}100%{box-shadow:0 0 10px var(--accent)}}
+    #timerPopup{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(10,26,63,0.98);z-index:10000;padding-top:80px;text-align:center}
+    #timerDisplay{font-size:70px;margin-bottom:20px}
+    #miniTimer{position:fixed;bottom:95px;right:28px;background:#0d254f;padding:6px 12px;border-radius:8px;color:var(--accent);box-shadow:0 0 10px var(--accent);display:none;z-index:9998}
+    .glow{box-shadow:0 0 20px var(--accent) inset}
+    @media (max-width:420px){#timerDisplay{font-size:44px}}
+  </style>
+</head>
+<body>
+  <header>Height Leveling System</header>
+  <nav>
+    <button onclick="showTab('heightTab')">HEIGHT</button>
+    <button onclick="showTab('physiqueTab')">PHYSIQUE</button>
+    <button onclick="showTab('statsTab')">STATS</button>
+  </nav>
+
+  <div id="heightTab" class="container">
+    <div class="section">
+      <h3>Today's Missions</h3>
+      <div id="dailyTasks"></div>
+      <button onclick="resetTasks()">Reset Tasks</button>
+    </div>
+
+    <div class="section">
+      <h3>Your Level</h3>
+      <div id="levelBox" class="level-box">Level: 1<br/>EXP: 0 / 100</div>
+    </div>
+
+    <div class="section">
+      <h3>Height Growth Program</h3>
+      <select id="heightLevel" onchange="updateHeightProgram()" style="padding:8px;border-radius:8px;background:#0d254f;color:white;border:1px solid var(--accent)">
+        <option value="beginner">Beginner (Safe)</option>
+        <option value="intermediate">Intermediate</option>
+        <option value="advanced">Advanced</option>
+      </select>
+      <div id="heightProgramBox" class="level-box" style="margin-top:8px"></div>
+    </div>
+
+    <div class="section">
+      <h3>Backup & Restore</h3>
+      <button onclick="exportData()">Export Data</button>
+      <button onclick="importData()">Import Data</button>
+      <button onclick="factoryReset()">Factory Reset</button>
+    </div>
+  </div>
+
+  <div id="physiqueTab" class="container" style="display:none">
+    <div class="section">
+      <h3>Physique Leveling</h3>
+      <select id="physiqueLevel" onchange="updatePhysiqueProgram()">
+        <option value="p_beginner">Beginner</option>
+        <option value="p_intermediate">Intermediate</option>
+        <option value="p_advanced">Advanced</option>
+      </select>
+      <div id="physiqueProgramBox" class="level-box" style="margin-top:8px"></div>
+    </div>
+  </div>
+
+  <div id="statsTab" class="container" style="display:none">
+    <div class="section" style="text-align:center">
+      <h3>Your Stats</h3>
+      <div style="margin:8px auto;width:90%;padding:12px;border-radius:10px;background:var(--card);box-shadow:0 0 18px rgba(75,209,255,0.06)">
+        <div><b>Total Workouts</b><div id="totalWorkouts">0</div></div>
+        <div><b>Total Minutes</b><div id="totalMinutes">0</div></div>
+        <div><b>Longest Streak</b><div id="longestStreak">0 Days</div></div>
+        <div><b>Rank</b><div id="rankDisplay">F-Rank</div></div>
+      </div>
+      <div style="margin-top:12px"><h4>Weekly Missions</h4><div id="weeklyMissions"></div></div>
+      <div style="margin-top:12px"><h4>Achievements</h4><div id="achievementsPanel"></div></div>
+    </div>
+  </div>
+
+  <!-- floating sword button -->
+  <div id="swordTimerBtn">⚔️</div>
+  <div id="miniTimer">00:00</div>
+
+  <div id="timerPopup">
+    <div id="timerDisplay">00:00</div>
+    <div>
+      <button id="startBtn">Start</button>
+      <button id="pauseBtn">Pause</button>
+      <button id="resetBtn">Reset</button>
+      <button id="closeBtn" style="background:#ff4444">Close</button>
+    </div>
+  </div>
+
+<script>
+let level=1, exp=0;
+let dailyTasks = ["Beginner Stretch Routine (10 min)","Pushups: 20 Total","Knock Knee Fix: Side Leg Raises + Wall Sit","Low Impact HIIT (No Jumping)","Night Routine: Milk + Dates + Stretch"];
+let completed = {};
+let totalWorkouts=0, totalMinutes=0, longestStreak=0, currentStreak=0, lastWorkoutDay=null;
+
+function showTab(id){
+  document.getElementById('heightTab').style.display='none';
+  document.getElementById('physiqueTab').style.display='none';
+  document.getElementById('statsTab').style.display='none';
+  document.getElementById(id).style.display='block';
+  const tab=document.getElementById(id); if(tab) tab.style.animation='fadeIn 0.4s';
+}
+function updateLevelBox(){ document.getElementById('levelBox').innerHTML=`Level: ${level}<br>EXP: ${exp} / 100`; }
+
+function renderTasks(){
+  const box=document.getElementById('dailyTasks'); box.innerHTML='';
+  dailyTasks.forEach((t,i)=>{
+    const done = completed[i];
+    const el = document.createElement('div'); el.className='task';
+    el.innerHTML = `<span>${t}</span>`;
+    const btn = document.createElement('button'); btn.textContent = done ? 'Done ✔' : 'Mark Done';
+    btn.onclick = ()=>{ if(!completed[i]){ completed[i]=true; exp+=20; if(exp>=100){ level++; exp=0; playLevelUpAnimation(); } updateLevelBox(); renderTasks(); } };
+    el.appendChild(btn); box.appendChild(el);
+  });
+}
+renderTasks();
+
+let weeklyMissions = [
+  {task:"Complete 5 Height Workouts",progress:0,goal:5},
+  {task:"Complete 5 Physique Workouts",progress:0,goal:5},
+  {task:"Train 60+ Minutes This Week",progress:0,goal:60}
+];
+function renderWeeklyMissions(){ const box=document.getElementById('weeklyMissions'); if(!box) return; box.innerHTML=''; weeklyMissions.forEach(m=>{ const d=document.createElement('div'); d.style.cssText='margin:8px 0;padding:10px;background:#0d254f;border-radius:8px;border:1px solid var(--accent)'; d.innerHTML = `<b>${m.task}</b><br/><span style="color:var(--accent)">${m.progress} / ${m.goal}</span>`; box.appendChild(d); }); }
+renderWeeklyMissions();
+
+let achievements = [
+  {name:"First Workout",unlocked:false,cond:()=> totalWorkouts>=1},
+  {name:"10 Workouts",unlocked:false,cond:()=> totalWorkouts>=10},
+  {name:"50 Minutes Trained",unlocked:false,cond:()=> totalMinutes>=50},
+  {name:"S-Rank Achieved",unlocked:false,cond:()=> document.getElementById('rankDisplay')?.innerText==='S-Rank'}
+];
+function renderAchievementsPanel(){ const p=document.getElementById('achievementsPanel'); if(!p) return; p.innerHTML=''; achievements.forEach(a=>{ if(a.unlocked){ const d=document.createElement('div'); d.style.cssText='margin:6px 0;padding:8px;background:#0d254f;border-radius:8px;border:1px solid var(--accent);color:var(--accent)'; d.textContent = '✔ ' + a.name; p.appendChild(d);} });}
+function showAchievementPopup(text){ const pop=document.createElement('div'); pop.textContent='🔥 Achievement Unlocked: '+text; Object.assign(pop.style,{position:'fixed',top:'18px',left:'50%',transform:'translateX(-50%)',background:'#112d5c',padding:'12px',border:'1px solid var(--accent)',borderRadius:'10px',color:'var(--accent)',zIndex:99999}); document.body.appendChild(pop); setTimeout(()=>pop.remove(),3000); }
+function checkAchievements(){ achievements.forEach(a=>{ if(!a.unlocked && a.cond()){ a.unlocked=true; showAchievementPopup(a.name); renderAchievementsPanel(); } }); }
+
+function updateStatsOnWorkout(durationSec){
+  const minutes = Math.floor(durationSec/60);
+  totalMinutes += minutes; totalWorkouts++;
+  const today = new Date().toDateString();
+  if(lastWorkoutDay===today){} else { currentStreak++; if(currentStreak>longestStreak) longestStreak=currentStreak; lastWorkoutDay=today; }
+  document.getElementById('totalWorkouts').innerText = totalWorkouts;
+  document.getElementById('totalMinutes').innerText = totalMinutes;
+  document.getElementById('longestStreak').innerText = `${longestStreak} Days`;
+  updateRank(); renderWeeklyMissions(); checkAchievements();
+}
+function updateRank(){
+  let rank='F-Rank';
+  if(totalMinutes>20) rank='E-Rank'; if(totalMinutes>60) rank='D-Rank'; if(totalMinutes>120) rank='C-Rank';
+  if(totalMinutes>300) rank='B-Rank'; if(totalMinutes>600) rank='A-Rank'; if(totalMinutes>1000) rank='S-Rank';
+  if(totalMinutes>1500) rank='SS-Rank'; if(totalMinutes>2500) rank='SSS-Rank';
+  const el=document.getElementById('rankDisplay'); if(el) el.innerText=rank; updateRankBadge();
+}
+function updateRankBadge(){ const panel = document.getElementById('rankDisplay'); if(!panel) return; let g=''; const r=panel.innerText; if(r.includes('SSS')) g='0 0 30px #ff0000'; else if(r.includes('SS')) g='0 0 25px #ff8800'; else if(r.includes('S-Rank')) g='0 0 20px #ffd700'; panel.style.textShadow=g; }
+
+function playLevelUpAnimation(){ const box=document.getElementById('levelBox'); if(!box) return; box.style.transition='box-shadow 0.4s'; box.style.boxShadow='0 0 30px var(--accent)'; setTimeout(()=>box.style.boxShadow='',700); playLevelUp(); }
+
+let timerInterval=null; let timerSeconds=0; let countdownMode=false;
+function formatTime(sec){ const m=Math.floor(sec/60); const s=sec%60; return `${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`; }
+
+(function createTimerUI(){
+  document.getElementById('swordTimerBtn').onclick = ()=>{ document.getElementById('timerPopup').style.display='block'; };
+  document.getElementById('startBtn').onclick = ()=>{ startTimer(); };
+  document.getElementById('pauseBtn').onclick = ()=>{ pauseTimer(); };
+  document.getElementById('resetBtn').onclick = ()=>{ resetTimer(); };
+  document.getElementById('closeBtn').onclick = ()=>{ closeTimer(); };
+})();
+
+function startTimer(){ clearInterval(timerInterval); timerInterval = setInterval(()=>{ timerSeconds++; document.getElementById('timerDisplay').innerText = formatTime(timerSeconds); },1000); }
+function pauseTimer(){ clearInterval(timerInterval); }
+function resetTimer(){ clearInterval(timerInterval); timerSeconds=0; document.getElementById('timerDisplay').innerText='00:00'; countdownMode=false; }
+function closeTimer(){ document.getElementById('timerPopup').style.display='none'; vibrate(180); updateStatsOnWorkout(timerSeconds); }
+
+function setRecommendedTime(sec){ timerSeconds = sec; document.getElementById('timerDisplay').innerText = formatTime(sec); document.getElementById('timerPopup').style.display='block'; countdownMode=true; }
+
+function startCountdown(){ clearInterval(timerInterval); timerInterval = setInterval(()=>{ timerSeconds--; document.getElementById('timerDisplay').innerText = formatTime(timerSeconds); if(timerSeconds>0 && timerSeconds<=3) playBeep(); if(timerSeconds<=0){ clearInterval(timerInterval); playBeep(); playLevelUp(); closeTimer(); } },1000); }
+
+const _oldStart=startTimer; startTimer = function(){ if(countdownMode) startCountdown(); else _oldStart(); };
+
+setInterval(()=>{ const popup=document.getElementById('timerPopup'); if(popup.style.display==='none' && timerSeconds>0){ document.getElementById('miniTimer').style.display='block'; document.getElementById('miniTimer').innerText=formatTime(timerSeconds);} else if(timerSeconds===0){ document.getElementById('miniTimer').style.display='none'; } },500);
+
+const beepSound = new Audio(); const clickSound = new Audio(); const levelUpSound = new Audio();
+function playBeep(){ try{ beepSound.play(); }catch(e){} }
+function playClick(){ try{ clickSound.play(); }catch(e){} }
+function playLevelUp(){ try{ levelUpSound.play(); }catch(e){} }
+setTimeout(()=>{ document.querySelectorAll('button').forEach(b=>b.addEventListener('click', ()=>playClick())); },400);
+
+function updateHeightProgram(){
+  const v=document.getElementById('heightLevel').value;
+  if(v==='beginner') document.getElementById('heightProgramBox').innerHTML = `<b>Beginner Height Routine</b><br>✔ <span onclick="setRecommendedTime(20)" style="color:var(--accent);cursor:pointer">Cobra - 20s</span>`;
+  if(v==='intermediate') document.getElementById('heightProgramBox').innerHTML = `<b>Intermediate</b><br>✔ <span onclick="setRecommendedTime(25)" style="color:var(--accent);cursor:pointer">Cobra - 25s</span>`;
+  if(v==='advanced') document.getElementById('heightProgramBox').innerHTML = `<b>Advanced</b><br>✔ <span onclick="setRecommendedTime(45)" style="color:var(--accent);cursor:pointer">HIIT - 12min</span>`;
+}
+function updatePhysiqueProgram(){
+  const v=document.getElementById('physiqueLevel').value;
+  if(v==='p_beginner') document.getElementById('physiqueProgramBox').innerHTML = `<b>Beginner Physique</b><br>✔ <span onclick="setRecommendedTime(40)" style="color:var(--accent);cursor:pointer">Pushups 10×3</span>`;
+  if(v==='p_intermediate') document.getElementById('physiqueProgramBox').innerHTML = `<b>Intermediate Physique</b><br>✔ <span onclick="setRecommendedTime(45)" style="color:var(--accent);cursor:pointer">Pushups 15×3</span>`;
+  if(v==='p_advanced') document.getElementById('physiqueProgramBox').innerHTML = `<b>Advanced Physique</b><br>✔ <span onclick="setRecommendedTime(45)" style="color:var(--accent);cursor:pointer">Diamond Pushups</span>`;
+}
+updateHeightProgram(); updatePhysiqueProgram();
+
+function exportData(){ const d={level,exp,dailyTasks,completed,weeklyMissions,achievements,totalWorkouts,totalMinutes,lastWorkoutDay}; const blob=new Blob([JSON.stringify(d)],{type:'application/json'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='height_backup.json'; a.click(); }
+function importData(){ const input=document.createElement('input'); input.type='file'; input.onchange=function(e){ const f=e.target.files[0]; const r=new FileReader(); r.onload=function(){ try{ const d=JSON.parse(r.result); level=d.level||level; exp=d.exp||exp; dailyTasks=d.dailyTasks||dailyTasks; completed=d.completed||completed; weeklyMissions=d.weeklyMissions||weeklyMissions; achievements=d.achievements||achievements; totalWorkouts=d.totalWorkouts||totalWorkouts; totalMinutes=d.totalMinutes||totalMinutes; updateLevelBox(); renderTasks(); renderWeeklyMissions(); renderAchievementsPanel(); updateRank(); alert('Imported'); }catch(e){ alert('Invalid file'); } }; r.readAsText(f); }; input.click(); }
+function factoryReset(){ if(confirm('Erase ALL progress?')){ localStorage.clear(); location.reload(); } }
+function vibrate(ms){ if(navigator.vibrate) navigator.vibrate(ms); }
+
+document.addEventListener('DOMContentLoaded', ()=>{ renderTasks(); renderWeeklyMissions(); renderAchievementsPanel(); updateLevelBox(); });
+</script>
+</body>
+</html>
